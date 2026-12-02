@@ -119,9 +119,10 @@ export default class Input extends DbModel {
 		// Step 2: We'll now fill a blank Array from the data in oldValues using a cube.
 		//////////////
 
-		// Create an olap cube from the old values.
+		// Create an olap cube from the old values. Cubes use -123456 for cells which were never answered,
+		// as Cube.fillFrom() does: they would count null as a zero.
 		let dimensions = oldStructure.map(p => new Dimension(p.id, p.items, p.aggregation)),
-			cube = new Cube(null, dimensions, [], oldValues);
+			cube = new Cube(null, dimensions, [], oldValues.map(value => value === null ? -123456 : value));
 
 		const textFilter = {};
 		const intFilter = new Array(newStructureLength);
@@ -134,12 +135,16 @@ export default class Input extends DbModel {
 		while (fieldIndex < newValues.length) {
 			// Try to retrieve the value from the cube. cube.query() returns:
 			//  - a number (including a legitimate stored 0) if the cell existed before,
-			//  - null if the cell existed before but was never answered,
-			//  - undefined if this exact item combination did not exist in the old structure
-			//    (e.g. a brand new disaggregation item). Both cases must stay/become null,
-			//    they must NOT be coalesced into 0.
+			//  - a number in a string if a partition was removed, and only some of the cells that
+			//    are aggregated were answered. Inputs only hold numbers, so convert it back,
+			//  - undefined if the cell was never answered, or if this exact item combination did not
+			//    exist in the old structure (e.g. a brand new disaggregation item). Both cases must
+			//    stay/become null, they must NOT be coalesced into 0.
 			const queried = cube.query([], textFilter);
-			newValues[fieldIndex] = queried === undefined ? null : queried;
+			if (queried === undefined)
+				newValues[fieldIndex] = null;
+			else
+				newValues[fieldIndex] = Number.isNaN(Number(queried)) ? queried : Number(queried);
 
 			// Increment intFilter, textFilter and fieldIndex.
 			for (let i = newStructureLength - 1; i >= 0; --i) {

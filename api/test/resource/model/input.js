@@ -154,16 +154,53 @@ describe('Input', () => {
 			);
 		});
 
-		// FIXME Known bug: empty values become zeros, because Cube expects -123456 and not null for them.
-		// Fixing it changes the figures of existing reports, hence it needs to be decided on its own.
-		it.skip('keeps the difference between zero and no answer', () => {
-			assert.deepStrictEqual(
-				update(
-					variables => variables[0].partitions[0].elements.reverse(),
-					values => { values[VARIABLE][0] = 0; values[VARIABLE][1] = null; }
-				)[VARIABLE],
-				[7, 8, 9, 10, 11, 12, 0, null, 3, 4, 5, 6]
-			);
+		describe('with unanswered values', () => {
+			const _ = null;
+			const unanswered = [4, _, _, _, 0, 6, 7, 8, 9, 10, 11, 12];
+			const updateUnanswered = changePartitions => update(
+				variables => changePartitions(variables[0].partitions),
+				values => { values[VARIABLE] = unanswered.slice(); }
+			)[VARIABLE];
+
+			it('keeps the difference between zero and no answer', () => {
+				assert.deepStrictEqual(
+					updateUnanswered(partitions => partitions[0].elements.reverse()),
+					[7, 8, 9, 10, 11, 12, 4, _, _, _, 0, 6]
+				);
+				assert.deepStrictEqual(
+					updateUnanswered(partitions => partitions[0].elements.push(newElement())),
+					[4, _, _, _, 0, 6, 7, 8, 9, 10, 11, 12, _, _, _, _, _, _]
+				);
+			});
+
+			it('keeps them in the first element of a new partition', () => {
+				assert.deepStrictEqual(
+					updateUnanswered(partitions => partitions.unshift(newPartition())),
+					unanswered.concat(new Array(12).fill(0))
+				);
+			});
+
+			// Aggregating (4, no answer), (no answer, no answer), (0, 6), (7, 8), (9, 10) and (11, 12).
+			const expected = {
+				sum: [4, _, 6, 15, 19, 23],
+				average: [4, _, 3, 7.5, 9.5, 11.5],
+				lowest: [4, _, 0, 7, 9, 11],
+				highest: [4, _, 6, 8, 10, 12],
+				last: [4, _, 6, 8, 10, 12]
+			};
+
+			Object.keys(expected).forEach(aggregation => {
+				it('ignores them when removing a partition (' + aggregation + ')', () => {
+					const project = fixture('project'), data = fixture('input');
+					data.values[VARIABLE] = unanswered.slice();
+					data.structure[VARIABLE][2].aggregation = aggregation;
+					project.forms[0].elements[0].partitions.splice(2, 1);
+
+					const input = new Input(data);
+					input.update(new Project(project).forms[0].structure);
+					assert.deepStrictEqual(input.values[VARIABLE], expected[aggregation]);
+				});
+			});
 		});
 	});
 
@@ -248,6 +285,18 @@ describe('Input', () => {
 				await Input.storeInstance.listIdsByDataSource(data.project, data.form),
 				{[data._id]: {progress: 6 / 13, blocked: false}}
 			);
+		});
+
+		it('does not count unanswered values as progress after the structure changed', async () => {
+			const data = fixture('input');
+			data.values[VARIABLE].fill(null, 5);
+			await new Input(data).save();
+			const project = await Project.storeInstance.get(data.project);
+			project.forms[0].elements[0].partitions[0].elements.reverse();
+			await project.save();
+
+			const {progress} = (await Input.storeInstance.listIdsByDataSource(data.project, data.form))[data._id];
+			assert.strictEqual(progress, 6 / 13);
 		});
 
 		it('retrieves an input along with the previous one', async () => {
