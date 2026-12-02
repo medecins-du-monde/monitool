@@ -11,7 +11,8 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
   api:
-    image: node:10
+    # Keep the alpine variant: Debian ones may crash on startup with Docker older than 20.10.10.
+    image: node:24-alpine
     working_dir: /app
     restart: always
     # Do not publish 9229: "yarn run start" opens the Node debugger, which gives code execution

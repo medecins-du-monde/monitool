@@ -99,6 +99,28 @@ printf "a-long-random-string" | docker secret create monitool_cookiesecret -
 docker stack deploy -c compose-production.yml monitool-prod
 ```
 
+##### Upgrading Node
+
+The API runs on the Node version of its container, whatever is installed on the server. That version is set by the
+`image` of the `api` service in `docker/compose-production.yml`. This file is specific to each server and is not updated
+by deployments: changes made to `compose-production.yml.dist` must be copied to it by hand.
+
+To move a server from Node 10 to Node 24:
+
+1. Check that the image starts on this server. This should print a version number, and changes nothing else:
+   `docker run --rm node:24-alpine node -e 'require("crypto").scrypt("a", "b", 32, () => console.log(process.version))'`
+2. Replace `image: node:10` by `image: node:24-alpine` in `docker/compose-production.yml`.
+3. Deploy: `docker stack deploy --resolve-image never -c compose-production.yml monitool-prod`
+4. Follow the startup with `docker service logs -f monitool-prod_api`, then check logins, data entry, reports and exports.
+
+To go back, restore the previous image and deploy again. This stops being possible once the API depends on packages that
+require a recent version of Node.
+
+##### Updating dependencies
+
+Packages are installed when the API container starts. Deploying does not restart it unless the compose file changed, so
+after an update of `yarn.lock`, run `docker service update --force monitool-prod_api`.
+
 
 #### Starting CouchDB
 
