@@ -3869,11 +3869,6 @@ passport@^0.4.0:
     passport-strategy "1.x.x"
     pause "0.0.1"
 
-password-hash@x:
-  version "1.2.2"
-  resolved "https://registry.npmjs.org/password-hash/-/password-hash-1.2.2.tgz"
-  integrity sha1-O0UfAU3ksuHr+g5Uk7lRexBjrx0=
-
 path-is-absolute@^1.0.0, path-is-absolute@^1.0.1:
   version "1.0.1"
   resolved "https://registry.npmjs.org/path-is-absolute/-/path-is-absolute-1.0.1.tgz"

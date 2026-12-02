@@ -37,6 +37,9 @@ function _getStatus(project) {
 let _projectsShortCache = null;
 let _inputsUpdatedAtCache = null;
 
+// Project revisions that were replaced only to store a stronger hash of a partner password.
+const _passwordUpgrades = new Map();
+
 export default class ProjectStore extends Store {
 
 	get modelString() {
@@ -45,6 +48,37 @@ export default class ProjectStore extends Store {
 
 	get modelClass() {
 		return Project;
+	}
+
+	/**
+	 * Replace the stored hash of a partner password, without changing the password itself.
+	 * This is not an edit of the project: it leaves no trace in the history, and must not get in
+	 * the way of users who have the project open (see getCurrentRev).
+	 */
+	async upgradePartnerPassword(partner, newHash) {
+		const doc = await this._db.get(partner.projectId);
+		const user = doc.users.find(u => u.type === 'partner' && u.username === partner.username);
+
+		// The password was changed since it was checked: leave the new one alone.
+		if (!user || user.password !== partner.password)
+			return;
+
+		const oldRev = doc._rev;
+		user.password = newHash;
+		await this._db.insert(doc);
+		_passwordUpgrades.set(doc._id + '@' + oldRev, doc._rev);
+	}
+
+	/**
+	 * Clients save projects with the revision they loaded. If it was only replaced by password
+	 * upgrades since then, return the latest one so that saving does not fail with a conflict.
+	 * Clients never hold the hashes (see Project.toAPI), so there is nothing they could overwrite.
+	 */
+	getCurrentRev(projectId, rev) {
+		while (_passwordUpgrades.has(projectId + '@' + rev))
+			rev = _passwordUpgrades.get(projectId + '@' + rev);
+
+		return rev;
 	}
 
 	async listRevisions(projectId, offset, limit) {

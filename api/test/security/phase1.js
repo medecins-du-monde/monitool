@@ -2,7 +2,7 @@ import assert from 'assert';
 import child_process from 'child_process';
 import {EventEmitter} from 'events';
 import fs from 'fs';
-import passwordHash from 'password-hash';
+import {hashPasswordSync} from '../../lib/utils/partner-password';
 
 // The config module exits the process when these are missing.
 process.env.MONITOOL_COOKIE_SECRET = process.env.MONITOOL_COOKIE_SECRET || 'test-cookie-secret';
@@ -176,8 +176,8 @@ describe('Security: sessions of disabled accounts', function () {
 			'user:disabled': {_id: 'user:disabled', _rev: '1-a', type: 'user', role: 'common', active: false}
 		};
 		const partners = {
-			live: {type: 'partner', username: 'live', password: passwordHash.generate('secret-pw'), role: 'input', projectId: 'project:live'},
-			orphan: {type: 'partner', username: 'orphan', password: passwordHash.generate('secret-pw'), role: 'input', projectId: 'project:deleted'}
+			live: {type: 'partner', username: 'live', password: hashPasswordSync('secret-pw'), role: 'input', projectId: 'project:live'},
+			orphan: {type: 'partner', username: 'orphan', password: hashPasswordSync('secret-pw'), role: 'input', projectId: 'project:deleted'}
 		};
 		const projects = {'project:live': {active: true}, 'project:deleted': {active: false}};
 		const missing = () => Promise.reject(new Error('missing'));

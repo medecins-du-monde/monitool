@@ -37,7 +37,6 @@
     "nano": "^7.0.0",
     "passport-local": "^1.0.0",
     "passport-oauth2": "^1.7.0",
-    "password-hash": "x",
     "pdfmake": "^0.1.27",
     "roboto-fontface": "^0.7.0",
     "timeslot-dag": "^0.1.3",

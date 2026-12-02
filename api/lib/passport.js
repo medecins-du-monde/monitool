@@ -18,11 +18,12 @@
 import passport from 'koa-passport';
 import LocalStrategyModule from 'passport-local';
 import OAuth2Strategy from 'passport-oauth2';
-import passwordHash from 'password-hash';
+import winston from 'winston';
 
 import User from './resource/model/user';
 import Project from './resource/model/project';
 import config from './config/config';
+import {hashPassword, needsUpgrade, verifyPassword} from './utils/partner-password';
 
 const LocalStrategy = LocalStrategyModule.Strategy;
 
@@ -82,6 +83,9 @@ passport.deserializeUser(function(id, done) {
 			.then(async function(user) {
 				if (!await partnerProjectIsActive(user))
 					return done(null, false);
+
+				// The session user is sent to the client by /resources/myself.
+				user.password = null;
 
 				updateLastLogin(user);
 				done(null, user);
@@ -216,11 +220,12 @@ passport.use('partner_local', new LocalStrategy(
 			async function(partner) {
 				if (typeof(partner.active) !== "undefined" && !partner.active)
 					return done(null, false);
-				if (!passwordHash.verify(password, partner.password))
+				if (!await verifyPassword(password, partner.password))
 					return done(null, false);
 				if (!await partnerProjectIsActive(partner))
 					return done(null, false);
 
+				await upgradePasswordHash(partner, password);
 				done(null, partner)
 			}
 		).catch(
@@ -269,6 +274,22 @@ const partnerProjectIsActive = async (partner) => {
 		if (error.message === 'missing' || error.message === 'deleted')
 			return false;
 		throw error;
+	}
+};
+
+/**
+ * If the stored hash is in the legacy format, replace it now that we know the matching password.
+ * The password itself does not change. Failing must not prevent the login: we retry next time.
+ */
+const upgradePasswordHash = async (partner, password) => {
+	if (!needsUpgrade(partner.password))
+		return;
+
+	try {
+		await Project.storeInstance.upgradePartnerPassword(partner, await hashPassword(password));
+	}
+	catch (error) {
+		winston.log('warn', '[Passport] Could not upgrade a partner password hash: ' + error.message);
 	}
 };
 
