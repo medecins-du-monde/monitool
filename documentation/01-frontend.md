@@ -1,5 +1,8 @@
 # Working on the frontend code
 
+> **Note:** this page describes the original AngularJS client, which has been removed from this repository (its source remains in the git history).
+> The current frontend is an Angular application in the [monitool-frontend](https://github.com/medecins-du-monde/monitool-frontend) repository.
+
 ### History
 
 The whole frontend application is a single page application made with AngularJS.
