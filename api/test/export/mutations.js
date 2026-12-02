@@ -2,13 +2,14 @@ import assert from 'assert';
 import {changes} from '../../lib/export/changes';
 
 describe('Export invalidation on database writes', () => {
-  let database, originalClient, originalConfig, events;
+  let database, originalClient, originalConfig, originalDatabase, events;
   const listener = id => events.push(id);
   before(() => {
     // Test the actual database wrapper without credentials or a live CouchDB.
     const configId = require.resolve('../../lib/config/config');
     originalConfig = require.cache[configId];
-    require.cache[configId] = {id: configId, filename: configId, loaded: true,
+    originalDatabase = require.cache[require.resolve('../../lib/resource/database')];
+    require.cache[configId] ={id: configId, filename: configId, loaded: true,
       exports: {__esModule: true, default: {couchdb: {host: 'localhost'}}}};
     database = require('../../lib/resource/database').default;
     originalClient = database.database;
@@ -28,7 +29,8 @@ describe('Export invalidation on database writes', () => {
     const configId = require.resolve('../../lib/config/config');
     if (originalConfig) require.cache[configId] = originalConfig;
     else delete require.cache[configId];
-    delete require.cache[require.resolve('../../lib/resource/database')];
+    // Other suites may share this module with the models they loaded: only unload our own.
+    if (!originalDatabase) delete require.cache[require.resolve('../../lib/resource/database')];
   });
 
   it('notifies after successful project and input saves and input deletion', async () => {

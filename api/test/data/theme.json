@@ -1,9 +1,14 @@
 {
-	"_id": "49dc29ed-a025-40bd-97a2-da5f519f8907",
+	"_id": "theme:49dc29ed-a025-40bd-97a2-da5f519f8907",
 	"type": "theme",
+	"shortName": {
+		"en": "HR",
+		"fr": "RDR",
+		"es": "RDR"
+	},
 	"name":  {
 		"en": "Harm Reduction",
-		"fr": "Réduction des risquesd",
+		"fr": "Réduction des risques",
 		"es": "Reducción de riesgos"
 	}
 }

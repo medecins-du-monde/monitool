@@ -15,201 +15,152 @@
  * along with Monitool. If not, see <http://www.gnu.org/licenses/>.
  */
 
-"use strict";
+import assert from 'assert';
+import {fixture, mockDatabase} from '../../mock-database';
+import Project from '../../../lib/resource/model/project';
 
-require('../../mock-database');
+const PROJECT_ID = fixture('project')._id,
+	INPUT_ID = fixture('input')._id,
+	THEME_ID = fixture('theme')._id,
+	UNKNOWN_UUID = '995eb975-6916-41cd-ba0a-018b866cc68b';
 
-let assert    = require('assert'),
-	database  = require('../../../resource/database'),
-	Project   = require('../../../resource/model/project');
+describe('Project', () => {
+	let db;
 
-const INPUT_ID = '624c94fa-9ebc-4f8b-8389-f5959149a0a7:0c243e08-8c21-4946-9f5f-ce255106901b:8a7980f8-0e47-49bb-bf54-fdbe2013e3ea:2010-02',
-	PROJECT_ID = '624c94fa-9ebc-4f8b-8389-f5959149a0a7';
+	beforeEach(() => { db = mockDatabase([fixture('project'), fixture('input'), fixture('theme')]); });
+	afterEach(() => { db.restore(); });
 
-describe('Project', function() {
+	const load = () => Project.storeInstance.get(PROJECT_ID);
+	const revisionIds = () => Object.keys(db.docs).filter(id => id.startsWith('rev:'));
 
-	beforeEach(function() {
-		return database.prepare().then(function() {
-			return Promise.all([
-				database.insert(require('../../data/project.json')),
-				database.insert(require('../../data/input.json')),
-				database.insert(require('../../data/theme.json'))
-			]);
+	describe('load', () => {
+
+		it('loads projects', async () => {
+			const project = await load();
+			assert(project instanceof Project);
+			assert.strictEqual(project.name, 'testProject');
+		});
+
+		it('fails when the project does not exist', async () => {
+			await assert.rejects(Project.storeInstance.get('project:' + UNKNOWN_UUID), /missing/);
+		});
+
+		it('fails when the id belongs to something else', async () => {
+			await assert.rejects(Project.storeInstance.get(INPUT_ID), /invalid_data/);
+		});
+
+		it('lists projects, and nothing else', async () => {
+			const projects = await Project.storeInstance.list();
+			assert.deepStrictEqual(projects.map(p => p._id), [PROJECT_ID]);
 		});
 	});
 
-	afterEach(function() {
-		return database.destroyBucket();
-	});
+	describe('constructor', () => {
+		const refuses = changes =>
+			assert.throws(() => new Project(Object.assign(fixture('project'), changes)), /invalid_data/);
 
-	describe('load', function() {
-
-		it('should load', function() {
-			return Project.storeInstance.get(PROJECT_ID);
+		it('refuses groups of unknown sites', () => {
+			refuses({groups: [{id: UNKNOWN_UUID, name: 'group', members: [UNKNOWN_UUID]}]});
 		});
 
-		it('should fail to load a non existing id', function(done) {
-			Project.storeInstance.get('8dccaa8a-425a-4a60-b7ca-ccf623b0b27d')
-				.then(function() { throw new Error(); })
-				.catch(function() { done(); })
-		});
-
-		it('should fail to load an id from something else', function(done) {
-			Project.storeInstance
-				.get(INPUT_ID)
-				.then(
-					function(result) {
-						done('should_not_work');
-					},
-					function(error) {
-						done(null, error)
-					}
-				);
+		it('refuses users with access to unknown sites and data sources', () => {
+			const user = {type: 'internal', id: 'user:someone', role: 'input', entities: [], dataSources: []};
+			new Project(Object.assign(fixture('project'), {users: [user]}));
+			refuses({users: [Object.assign({}, user, {entities: [UNKNOWN_UUID]})]});
+			refuses({users: [Object.assign({}, user, {dataSources: [UNKNOWN_UUID]})]});
 		});
 	});
 
-	describe('destroy', function() {
+	describe('getRole', () => {
 
-		it('should delete project', function(done) {
-			Project.storeInstance
-				.get(PROJECT_ID)
-				.then(p => p.destroy())
-				.then(r => database.get(PROJECT_ID))
-				.then(
-					function(result) {
-						// raise error.
-						done('document_found');
-					},
-					function(error) {
-						done();
-					}
-				);
+		it('depends on the account and on the users of the project', async () => {
+			const project = await load();
+			project.users.push({type: 'internal', id: 'user:owner', role: 'owner'});
+
+			assert.strictEqual(project.getRole({type: 'user', _id: 'user:admin', role: 'admin'}), 'owner');
+			assert.strictEqual(project.getRole({type: 'user', _id: 'user:owner', role: 'common'}), 'owner');
+			assert.strictEqual(project.getRole({type: 'user', _id: 'user:other', role: 'common'}), 'readonly');
+			assert.strictEqual(project.getRole({type: 'partner', projectId: PROJECT_ID, role: 'input'}), 'input');
+			assert.strictEqual(project.getRole({type: 'partner', projectId: 'project:' + UNKNOWN_UUID, role: 'owner'}), 'none');
 		});
-
-		it('should delete input when project is deleted', function(done) {
-			Project.storeInstance
-				.get(PROJECT_ID)
-				.then(p => p.destroy())
-				.then(r => database.get(INPUT_ID))
-				.then(
-					function(result) {
-						// raise error.
-						done('document_found');
-					},
-					function(error) {
-						done();
-					}
-				);
-		});
-
-
 	});
 
-	describe('validateForeignKeys', function() {
+	describe('destroy', () => {
 
-		it('should work with existent theme', function(done) {
-			Project.storeInstance.get(PROJECT_ID)
-				.then(function(project) {
-					project.themes.push("49dc29ed-a025-40bd-97a2-da5f519f8907");
-					return project.save();
-				})
-				.then(
-					function() {
-						done();
-					},
-					function() {
-						done('should_succeded')
-					}
-				);
+		it('is not allowed', async () => {
+			const project = await load();
+			await assert.rejects(project.destroy(), /can't be deleted/);
+			assert(db.docs[PROJECT_ID]);
 		});
-
-		it('should fail with non existent theme', function(done) {
-			Project.storeInstance.get(PROJECT_ID)
-				.then(function(project) {
-					project.themes.push("995eb975-6916-41cd-ba0a-018b866cc68b");
-					return project.save();
-				})
-				.then(
-					function() {
-						done('should_have_failed')
-					},
-					function() {
-						done();
-					}
-				);
-		});
-
 	});
 
-	describe('save', function() {
+	describe('save', () => {
 
-		describe('_computeInputsUpdates', function() {
+		it('accepts existing themes', async () => {
+			const project = await load();
+			project.themes.push(THEME_ID);
+			await project.save();
+			assert.deepStrictEqual(db.docs[PROJECT_ID].themes, [THEME_ID]);
+		});
 
-			it('should not touch inputs when datasource is changed', function(done) {
-				let input;
+		it('refuses unknown themes and indicators', async () => {
+			let project = await load();
+			project.themes.push('theme:' + UNKNOWN_UUID);
+			await assert.rejects(project.save(), /invalid_reference/);
 
-				Promise.all([
-					database.get(INPUT_ID),
-					Project.storeInstance.get(PROJECT_ID)
-				]).then(function(results) {
-					input = results[0];
+			project = await load();
+			project.crossCutting['indicator:' + UNKNOWN_UUID] = {baseline: null, target: null, colorize: true, computation: null};
+			await assert.rejects(project.save(), /invalid_reference/);
 
-					results[1].forms[0].name = 'toto';
-					return results[1].save();
-				})
-				.then(r => database.get(INPUT_ID))
-				.then(
-					function(result) {
-						assert.deepEqual(input, result);
-						done();
-					},
-					function(error) {
-						done('document_missing');
-					}
-				);
+			assert.deepStrictEqual(revisionIds(), []);
+			assert.strictEqual(db.docs[PROJECT_ID]._rev, project._rev);
+		});
+
+		it('keeps the previous version in the history', async () => {
+			const project = await load();
+			project.name = 'renamed';
+			await project.save(false, {type: 'user', _id: 'user:someone'});
+
+			const [id] = revisionIds();
+			assert(/^rev:project:[0-9a-f-]{36}:\d{16}$/.test(id));
+			assert.strictEqual(db.docs[id].type, 'rev:project');
+			assert.strictEqual(db.docs[id].name, 'testProject');
+			assert.strictEqual(db.docs[id].modifiedBy, 'user:someone');
+			assert.strictEqual(db.docs[PROJECT_ID].name, 'renamed');
+
+			const [change] = await Project.storeInstance.listRevisions(PROJECT_ID, 0, 10);
+			assert.strictEqual(change.user, 'user:someone');
+			assert.deepStrictEqual(change.forwards, [{op: 'replace', path: '/name', value: 'renamed'}]);
+			assert.deepStrictEqual(change.backwards, [{op: 'replace', path: '/name', value: 'testProject'}]);
+		});
+
+		it('refuses to overwrite a newer version', async () => {
+			const [first, second] = [await load(), await load()];
+			first.name = 'first';
+			await first.save();
+
+			second.name = 'second';
+			await assert.rejects(second.save(), /Document update conflict/);
+			assert.strictEqual(db.docs[PROJECT_ID].name, 'first');
+			assert.strictEqual(revisionIds().length, 1);
+		});
+
+		// Inputs are filtered and reshaped when reading them: changing a project never loses data.
+		const changes = {
+			'a data source is renamed': project => { project.forms[0].name = 'renamed'; },
+			'a variable is removed': project => { project.forms[0].elements.splice(0, 1); },
+			'a data source is removed': project => { project.forms.splice(0, 1); },
+			'a site is removed': project => { project.entities = []; project.forms[0].entities = []; }
+		};
+
+		Object.keys(changes).forEach(name => {
+			it('does not touch inputs when ' + name, async () => {
+				const input = JSON.stringify(db.docs[INPUT_ID]);
+				const project = await load();
+				changes[name](project);
+				await project.save();
+				assert.strictEqual(JSON.stringify(db.docs[INPUT_ID]), input);
 			});
-
-			it('should delete input when datasource is deleted', function(done) {
-				Project.storeInstance
-					.get(PROJECT_ID)
-					.then(function(project) {
-						project.forms.splice(0, 1);
-						return project.save();
-					})
-					.then(r => database.get(INPUT_ID))
-					.then(
-						function(result) {
-							// raise error.
-							done('document_found');
-						},
-						function(error) {
-							done();
-						}
-					);
-			});
-
-			it('should delete input when entity is deleted', function(done) {
-				Project.storeInstance
-					.get(PROJECT_ID)
-					.then(function(project) {
-						project.entities.splice(0, 1);
-						return project.save();
-					})
-					.then(r => database.get(INPUT_ID))
-					.then(
-						function(result) {
-							// raise error.
-							done('document_found');
-						},
-						function(error) {
-							done();
-						}
-					);
-			});
-
 		});
-
 	});
-
 });
-
