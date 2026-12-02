@@ -1,12 +1,32 @@
 {
-	"_id": "624c94fa-9ebc-4f8b-8389-f5959149a0a7:0c243e08-8c21-4946-9f5f-ce255106901b:8a7980f8-0e47-49bb-bf54-fdbe2013e3ea:2010-02",
+	"_id": "input:project:624c94fa-9ebc-4f8b-8389-f5959149a0a7:8a7980f8-0e47-49bb-bf54-fdbe2013e3ea:0c243e08-8c21-4946-9f5f-ce255106901b:2010-02",
 	"type": "input",
-	"project": "624c94fa-9ebc-4f8b-8389-f5959149a0a7",
-	"entity": "0c243e08-8c21-4946-9f5f-ce255106901b",
+	"project": "project:624c94fa-9ebc-4f8b-8389-f5959149a0a7",
 	"form": "8a7980f8-0e47-49bb-bf54-fdbe2013e3ea",
+	"entity": "0c243e08-8c21-4946-9f5f-ce255106901b",
 	"period": "2010-02",
 	"values": {
 		"c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
 		"a83cda13-fbc7-477d-b158-33077a243c81": [1]
+	},
+	"structure": {
+		"c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce": [
+			{
+				"id": "a7623d67-6cf0-42eb-b5b5-1d8c8dada396",
+				"items": ["da93cae1-9d79-413e-ae31-da25fe57cb47", "bcda5c13-6b48-4a4c-82a9-21947b51459d"],
+				"aggregation": "sum"
+			},
+			{
+				"id": "104b93c3-8d50-43b5-b149-4bf8d80a850a",
+				"items": ["26ca342c-f119-429a-9e11-0ef82f541376", "8e568d78-e844-4563-9ff8-ecab5af06b31", "39ded232-3801-4745-ab7a-04e29371c0d5"],
+				"aggregation": "sum"
+			},
+			{
+				"id": "53ef3c3e-5dfc-411a-9c0f-4df7e52b6bc9",
+				"items": ["e33904be-4c43-4e58-a3cb-45d272212cd5", "c71bd1cb-1acd-4b7b-9933-4aebdbe4be4f"],
+				"aggregation": "sum"
+			}
+		],
+		"a83cda13-fbc7-477d-b158-33077a243c81": []
 	}
 }

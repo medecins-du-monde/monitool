@@ -15,229 +15,255 @@
  * along with Monitool. If not, see <http://www.gnu.org/licenses/>.
  */
 
-"use strict";
+import assert from 'assert';
+import {fixture, mockDatabase} from '../../mock-database';
+import Project from '../../../lib/resource/model/project';
+import Input from '../../../lib/resource/model/input';
 
-require('../../mock-database');
+const VARIABLE = 'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce';	// 2 x 3 x 2 partition elements
+const SIMPLE_VARIABLE = 'a83cda13-fbc7-477d-b158-33077a243c81';	// no partitions
+const NEW_VARIABLE = '03ca15e3-6dab-438a-bbb0-40a673df547e';
 
-let assert     = require('assert'),
-	Project    = require('../../../resource/model/project'),
-	DataSource = require('../../../resource/model/data-source'),
-	Variable   = require('../../../resource/model/variable'),
-	Input      = require('../../../resource/model/input');
+const newElement = () => ({id: '717a2728-c82c-426a-9198-88bd54821f0d', name: 'newElement'});
+const newPartition = () => ({
+	id: 'b0c9849f-c1ae-437d-ba93-2d52879455a1', name: 'whatever', groups: [], aggregation: 'sum',
+	elements: [
+		{id: '7fa4cf21-a350-4a85-a095-941392201a9e', name: 'whatever'},
+		{id: '0391baaa-4e2e-4d3f-a85d-4bf03b6f26a4', name: 'whatever2'}
+	]
+});
+const newVariable = partitions => ({
+	id: NEW_VARIABLE, name: 'newVariable', timeAgg: 'sum', geoAgg: 'sum', distribution: 0, partitions
+});
 
+describe('Input', () => {
 
-describe("Input", function() {
+	describe('constructor', () => {
 
-	describe('update', function() {
-		let oldProject, newProject, oldInput, input;
-
-		before("create project and input", function() {
-			oldProject = new Project(require('../../data/project.json'));
-			oldInput = new Input(require('../../data/input.json'));
+		it('accepts valid inputs', () => {
+			new Input(fixture('input'));
 		});
 
-		beforeEach(function() {
-			newProject = new Project(JSON.parse(JSON.stringify(oldProject)));
-			input = new Input(JSON.parse(JSON.stringify(oldInput)));
+		it('refuses ids that do not match the content', () => {
+			assert.throws(() => new Input(Object.assign(fixture('input'), {period: '2010-03'})), /invalid_id/);
 		});
 
-		it('no change', function() {
-			assert.equal(false, input.update(oldProject, newProject));
+		it('refuses invalid data', () => {
+			assert.throws(() => new Input(Object.assign(fixture('input'), {values: {[VARIABLE]: ['1']}})), /invalid_data/);
+		});
+	});
+
+	// Inputs are stored with the structure they were entered with, and reshaped when reading them.
+	describe('update', () => {
+
+		// Change the variables of the data source, and return the values of the updated input.
+		const update = (changeVariables, changeInput = () => {}) => {
+			const project = fixture('project'), data = fixture('input');
+			changeVariables(project.forms[0].elements);
+			changeInput(data.values);
+
+			const input = new Input(data);
+			input.update(new Project(project).forms[0].structure);
+			return input.values;
+		};
+
+		it('changes nothing when the structure is the same', () => {
+			assert.deepStrictEqual(update(() => {}), fixture('input').values);
 		});
 
-		it('remove form', function() {
-			newProject.forms.splice(0, 1);
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.equal(input._deleted, true);
+		it('adds empty values for new variables', () => {
+			assert.deepStrictEqual(
+				update(variables => variables.push(newVariable([]))),
+				Object.assign(fixture('input').values, {[NEW_VARIABLE]: [null]})
+			);
+			assert.deepStrictEqual(
+				update(variables => variables.push(newVariable([newPartition()]))),
+				Object.assign(fixture('input').values, {[NEW_VARIABLE]: [null, null]})
+			);
 		});
 
-		it('adding a simple variable shoud add one zero', function() {
-			newProject.forms[0].elements.push(new Variable({
-				id: '03ca15e3-6dab-438a-bbb0-40a673df547e',
-				name: "newVariable",
-				timeAgg: 'sum', geoAgg: 'sum', order: 0, distribution: 0, partitions: []
-			}));
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1],
-				'03ca15e3-6dab-438a-bbb0-40a673df547e': [0]
-			});
+		it('drops the values of removed variables', () => {
+			assert.deepStrictEqual(update(variables => variables.splice(0, 1)), {[SIMPLE_VARIABLE]: [1]});
+			assert.deepStrictEqual(
+				update(variables => variables.splice(1, 1)),
+				{[VARIABLE]: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+			);
 		});
 
-		it('adding a variable with a partition shoud add two zeros', function() {
-			newProject.forms[0].elements.push(new Variable({
-				id: '03ca15e3-6dab-438a-bbb0-40a673df547e',
-				name: "newVariable",
-				timeAgg: 'sum', geoAgg: 'sum', order: 0, distribution: 0,
-				partitions: [
-					{
-						id: "b0c9849f-c1ae-437d-ba93-2d52879455a1",
-						name: "whatever",
-						elements: [
-							{id: '7fa4cf21-a350-4a85-a095-941392201a9e', name: "whatever"},
-							{id: '0391baaa-4e2e-4d3f-a85d-4bf03b6f26a4', name: "whatever2"}
-						],
-						groups: [],
-						aggregation: 'sum'
-					}
-				]
-			}));
-
-			assert.equal(true, input.update(oldProject, newProject));
-
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1],
-				'03ca15e3-6dab-438a-bbb0-40a673df547e': [0, 0]
-			});
+		it('moves all data to the first element of a partition added at the end', () => {
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions.push(newPartition())),
+				{
+					[VARIABLE]: [1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0, 12, 0],
+					[SIMPLE_VARIABLE]: [1]
+				}
+			);
 		});
 
-		it('removing a variable shoud remove the entry', function() {
-			newProject.forms[0].elements.splice(0, 1);
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
+		it('moves all data to the first element of a partition added at the beginning', () => {
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions.unshift(newPartition())),
+				{
+					[VARIABLE]: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+					[SIMPLE_VARIABLE]: [1]
+				}
+			);
 		});
 
-		it('removing another variable shoud remove the entry', function() {
-			newProject.forms[0].elements.splice(1, 1);
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
-			});
+		it('leaves new partition elements empty, wherever they are added', () => {
+			const _ = null;
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions[0].elements.push(newElement()))[VARIABLE],
+				[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, _, _, _, _, _, _]
+			);
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions[0].elements.splice(1, 0, newElement()))[VARIABLE],
+				[1, 2, 3, 4, 5, 6, _, _, _, _, _, _, 7, 8, 9, 10, 11, 12]
+			);
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions[1].elements.splice(1, 0, newElement()))[VARIABLE],
+				[1, 2, _, _, 3, 4, 5, 6, 7, 8, _, _, 9, 10, 11, 12]
+			);
 		});
 
-		it('adding a partition at the back should move all data to the first element of that partition', function() {
-			newProject.forms[0].elements[0].partitions.push({
-				id: "b0c9849f-c1ae-437d-ba93-2d52879455a1",
-				name: "whatever",
-				elements: [
-					{id: '7fa4cf21-a350-4a85-a095-941392201a9e', name: "whatever"},
-					{id: '0391baaa-4e2e-4d3f-a85d-4bf03b6f26a4', name: "whatever2"}
-				],
-				groups: [],
-				aggregation: 'sum'
-			});
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6, 0, 7, 0, 8, 0, 9, 0, 10, 0, 11, 0, 12, 0
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
+		it('drops the data of removed partition elements', () => {
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions[0].elements.splice(0, 1))[VARIABLE],
+				[7, 8, 9, 10, 11, 12]
+			);
 		});
 
-		it('adding a partition in front should move all data to the first element of that partition', function() {
-			newProject.forms[0].elements[0].partitions.unshift({
-				id: "b0c9849f-c1ae-437d-ba93-2d52879455a1",
-				name: "whatever",
-				elements: [
-					{id: '7fa4cf21-a350-4a85-a095-941392201a9e', name: "whatever"},
-					{id: '0391baaa-4e2e-4d3f-a85d-4bf03b6f26a4', name: "whatever2"}
-				],
-				groups: [],
-				aggregation: 'sum'
-			});
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
+		it('follows partition elements when they are reordered', () => {
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions.forEach(p => p.elements.reverse()))[VARIABLE],
+				[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+			);
 		});
 
-		it('adding a partition elements on the beginning of first partition should update the data', function() {
-			newProject.forms[0].elements[0].partitions[0].elements.push({
-				'id': '717a2728-c82c-426a-9198-88bd54821f0d',
-				'name': 'newElement'
-			});
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 0, 0, 0
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
-		})
-
-		it('adding a partition elements on the middle first partition should update the data', function() {
-			newProject.forms[0].elements[0].partitions[0].elements.splice(1, 0, {
-				'id': '717a2728-c82c-426a-9198-88bd54821f0d',
-				'name': 'newElement'
-			});
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					1, 2, 3, 4, 5, 6, 0, 0, 0, 0, 0, 0, 7, 8, 9, 10, 11, 12
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
+		it('follows partitions when they are reordered', () => {
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions.reverse())[VARIABLE],
+				[1, 7, 3, 9, 5, 11, 2, 8, 4, 10, 6, 12]
+			);
 		});
 
-		it('adding a partition elements on the middle of the second partition should update the data', function() {
-			newProject.forms[0].elements[0].partitions[1].elements.splice(1, 0, {
-				'id': '717a2728-c82c-426a-9198-88bd54821f0d',
-				'name': 'newElement'
-			});
-
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					1, 2, 0, 0, 3, 4, 5, 6, 7, 8, 0, 0, 9, 10, 11, 12
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
+		it('aggregates the data of removed partitions', () => {
+			assert.deepStrictEqual(
+				update(variables => variables[0].partitions.splice(2, 1))[VARIABLE],
+				[3, 7, 11, 15, 19, 23]
+			);
 		});
 
-		it('removing a partition element 1', function() {
-			newProject.forms[0].elements[0].partitions[0].elements.splice(0, 1);
+		// FIXME Known bug: empty values become zeros, because Cube expects -123456 and not null for them.
+		// Fixing it changes the figures of existing reports, hence it needs to be decided on its own.
+		it.skip('keeps the difference between zero and no answer', () => {
+			assert.deepStrictEqual(
+				update(
+					variables => variables[0].partitions[0].elements.reverse(),
+					values => { values[VARIABLE][0] = 0; values[VARIABLE][1] = null; }
+				)[VARIABLE],
+				[7, 8, 9, 10, 11, 12, 0, null, 3, 4, 5, 6]
+			);
+		});
+	});
 
-			assert.equal(true, input.update(oldProject, newProject));
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					7, 8, 9, 10, 11, 12
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
+	describe('database', () => {
+		let db;
+
+		beforeEach(() => { db = mockDatabase([fixture('project')]); });
+		afterEach(() => { db.restore(); });
+
+		const refuses = async (data, detail) => {
+			await assert.rejects(new Input(data).save(), error => {
+				assert.strictEqual(error.message, 'invalid_reference');
+				assert.deepStrictEqual(error.detail, [detail]);
+				return true;
 			});
+			assert.strictEqual(db.docs[data._id], undefined);
+		};
+
+		it('saves the structure of the data source with the values', async () => {
+			const data = fixture('input');
+			delete data.structure;
+			await new Input(data).save();
+
+			const saved = db.docs[data._id];
+			assert.deepStrictEqual(saved.values, fixture('input').values);
+			assert.deepStrictEqual(saved.structure, fixture('input').structure);
+			assert(!Number.isNaN(Date.parse(saved.updatedAt)));
 		});
 
-		it('reordering partition elements', function() {
-			newProject.forms[0].elements[0].partitions.forEach(function(partition) {
-				partition.elements.reverse();
-			});
-
-			assert.equal(true, input.update(oldProject, newProject));
-
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
+		it('does not send the structure to clients', () => {
+			const result = new Input(fixture('input')).toAPI();
+			assert.strictEqual(result.structure, undefined);
+			assert.deepStrictEqual(result.values, fixture('input').values);
 		});
 
-		it('removing a partition', function() {
-			newProject.forms[0].elements[0].partitions.splice(2, 1);
+		it('refuses missing variables', async () => {
+			const data = fixture('input');
+			delete data.values[SIMPLE_VARIABLE];
+			await refuses(data, 'missing_variable_' + SIMPLE_VARIABLE);
+		});
 
-			assert.equal(true, input.update(oldProject, newProject));
+		it('refuses variables with the wrong number of values', async () => {
+			const data = fixture('input');
+			data.values[VARIABLE].pop();
+			await refuses(data, 'variable_length_mismatch_' + VARIABLE);
+		});
 
-			assert.deepEqual(input.values, {
-				'c0cdae8e-4ebb-41e3-a68e-d8247d3ca7ce': [
-					3, 7, 11, 15, 19, 23
-				],
-				'a83cda13-fbc7-477d-b158-33077a243c81': [1]
-			});
+		it('refuses variables that are not in the data source', async () => {
+			const data = fixture('input');
+			data.values[NEW_VARIABLE] = [1];
+			await refuses(data, 'extra_variable_' + NEW_VARIABLE);
+		});
+
+		it('lists the inputs of a project, reshaped to its current structure', async () => {
+			await new Input(fixture('input')).save();
+			const project = await Project.storeInstance.get(fixture('project')._id);
+			project.forms[0].elements[0].partitions[0].elements.splice(0, 1);
+			await project.save();
+
+			const [stored] = await Input.storeInstance.listByProject(project._id);
+			assert.deepStrictEqual(stored.values, fixture('input').values);
+			const [updated] = await Input.storeInstance.listByProject(project._id, true);
+			assert.deepStrictEqual(updated.values[VARIABLE], [7, 8, 9, 10, 11, 12]);
+		});
+
+		it('hides inputs that are out of the dates of the project', async () => {
+			await new Input(fixture('input')).save();
+			const project = await Project.storeInstance.get(fixture('project')._id);
+			project.start = '2011-01-01';
+			await project.save();
+
+			assert.strictEqual((await Input.storeInstance.listByProject(project._id, true)).length, 0);
+			assert.strictEqual((await Input.storeInstance.listByProject(project._id)).length, 1);
+		});
+
+		it('computes the progress of data entry', async () => {
+			const data = fixture('input');
+			data.values[VARIABLE].fill(null, 5);
+			await new Input(data).save();
+
+			assert.deepStrictEqual(
+				await Input.storeInstance.listIdsByDataSource(data.project, data.form),
+				{[data._id]: {progress: 6 / 13, blocked: false}}
+			);
+		});
+
+		it('retrieves an input along with the previous one', async () => {
+			const ids = [];
+			for (const period of ['2010-01', '2010-02', '2010-03']) {
+				const data = Object.assign(fixture('input'), {period});
+				data._id = data._id.replace(/2010-02$/, period);
+				ids.push(data._id);
+				await new Input(data).save();
+			}
+
+			const {project, form, entity} = fixture('input');
+			const last = await Input.storeInstance.getLasts(project, form, entity, '2010-03');
+			assert.deepStrictEqual(last.map(i => i._id), [ids[2], ids[1]]);
+			const next = await Input.storeInstance.getLasts(project, form, entity, '2010-04');
+			assert.deepStrictEqual(next.map(i => i._id), [ids[2]]);
 		});
 	});
 });

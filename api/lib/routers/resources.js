@@ -302,6 +302,10 @@ router.put('/resources/project/:id', async ctx => {
 			}
 		}
 
+		// A partner logging in may have replaced the revision that this client is editing.
+		if (ctx.request.body._rev)
+			ctx.request.body._rev = Project.storeInstance.getCurrentRev(ctx.params.id, ctx.request.body._rev);
+
 		const newProject = new Project(ctx.request.body);
 		await newProject.save(false, ctx.state.user);
 		Project.storeInstance.invalidateProjectsCache();

@@ -3,7 +3,7 @@
 ###################################
 
 # Switch to a clean image
-FROM node:10 as builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 
 # Install prod + dev dependencies
@@ -19,7 +19,7 @@ RUN yarn run build
 ###################################
 
 # Switch to a clean image
-FROM node:10-slim as production
+FROM node:24-alpine AS production
 WORKDIR /app
 
 # Install prod dependencies only

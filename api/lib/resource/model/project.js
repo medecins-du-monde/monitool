@@ -16,7 +16,6 @@
  */
 
 import validator from 'is-my-json-valid';
-import passwordHash from 'password-hash';
 import ProjectStore, {hidePartnerPasswords} from '../store/project';
 import DbModel from './db-model';
 import LogicalFrame from './logical-frame';
@@ -25,6 +24,7 @@ import Indicator from './indicator';
 import Input from './input';
 import Theme from './theme';
 import schema from '../schema/project.json';
+import {hashPasswordSync, isHashed} from '../../utils/partner-password';
 
 var validate = validator(schema),
 	storeInstance = new ProjectStore();
@@ -78,8 +78,8 @@ export default class Project extends DbModel {
 		// Replace passwords by a salted hash
 		this.users.forEach(function(user) {
 			if (user.type === 'partner') {
-				if (typeof user.password === 'string' && !user.password.match('^sha1'))
-					user.password = passwordHash.generate(user.password);
+				if (typeof user.password === 'string' && !isHashed(user.password))
+					user.password = hashPasswordSync(user.password);
 			}
 		});
 	}

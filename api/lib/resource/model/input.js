@@ -192,7 +192,7 @@ export default class Input extends DbModel {
 			for (var variableId in this.values) {
 				var variable = dataSource.getVariableById(variableId);
 				if (!variable)
-					errors.push('extra_variable_' + variable.id);
+					errors.push('extra_variable_' + variableId);
 			}
 		}
 		else

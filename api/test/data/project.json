@@ -1,12 +1,14 @@
 {
-	"_id": "624c94fa-9ebc-4f8b-8389-f5959149a0a7",
+	"_id": "project:624c94fa-9ebc-4f8b-8389-f5959149a0a7",
 	"type": "project",
-	"countries": ["testCountry"],
+	"countries": ["FR"],
 	"name": "testProject",
 	"start": "2010-01-01",
 	"end": "2014-01-01",
+	"visibility": "public",
+	"active": true,
 	"entities": [
-		{"id": "0c243e08-8c21-4946-9f5f-ce255106901b", "name": "location1"}
+		{"id": "0c243e08-8c21-4946-9f5f-ce255106901b", "name": "location1", "start": null, "end": null}
 	],
 	"groups": [],
 	"users": [],
@@ -28,7 +30,6 @@
 					"name": "whatever",
 					"timeAgg": "sum",
 					"geoAgg": "sum",
-					"order": 0,
 					"distribution": 0,
 					"partitions": [
 						{
@@ -69,7 +70,6 @@
 					"name": "whatever",
 					"timeAgg": "sum",
 					"geoAgg": "sum",
-					"order": 0,
 					"distribution": 0,
 					"partitions": []
 				}
